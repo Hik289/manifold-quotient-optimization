@@ -1,0 +1,7 @@
+cff-version: 1.2.0
+message: If you use this repository, please cite it using the metadata below.
+title: 'QuotientOpt: Gauge-Invariant Low-Rank Optimization'
+type: software
+authors:
+- name: QuotientOpt contributors
+repository-code: https://github.com/Hik289/manifold-quotient-optimization
