@@ -1,6 +1,6 @@
 <div align="center">
 
-<h1>Gauge-Invariant Low-Rank Optimization:<br><sub>Balanced Quotient Geometry, Convergence, and Generalization</sub></h1>
+<h1>QuotientOpt: Gauge-Invariant Optimization of Low-Rank Models</h1>
 
 <p>
 <a href="LICENSE"><img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-2ea44f?style=flat-square"></a>
@@ -30,25 +30,25 @@
 
 ## Overview
 
-Low-rank models write a weight matrix as a product $X=BA$ of thin factors $B\in\mathbb{R}^{m\times r}$ and $A\in\mathbb{R}^{r\times d}$. This form underlies LoRA and its many variants, memory-efficient training, and Burer–Monteiro methods for matrix sensing and completion. It is also redundant: for every invertible $Q\in\mathrm{GL}(r)$, the factors $(BQ, Q^{-1}A)$ represent the same matrix. The loss is constant along this *gauge orbit*, but standard optimizers are not. They act on the factors, so their steps and momentum buffers depend on an arbitrary choice of representative, and two runs that start from the same matrix can end at different products.
+Low-rank models write a weight matrix as a product $X=BA$ of thin factors $B\in\mathbb{R}^{m\times r}$ and $A\in\mathbb{R}^{r\times d}$. This form underlies LoRA and its many variants, memory-efficient training, and Burer–Monteiro methods for matrix sensing and completion. It is also redundant: for every invertible $Q\in\mathrm{GL}(r)$, the factors $(BQ, Q^{-1}A)$ represent the same matrix. The loss is constant along this *gauge orbit*, but the steps of standard optimizers are not. They act on the factors, so their steps and momentum buffers depend on an arbitrary choice of representative, and two runs that start from the same matrix can end at different products.
 
-Gauge dependence enters a factor optimizer through two sources, and QuotientOpt removes both.
+A factor optimizer depends on the gauge through two sources, and QuotientOpt removes both.
 
 1. **The factors at which the gradient is evaluated.** QuotientOpt differentiates at *balanced* factors, $B^\top B=AA^\top$, which are unique up to a rotation and the best-conditioned representatives on the orbit.
-2. **The state carried between steps.** The gradient of a product loss is always *horizontal*, that is, orthogonal to the orbit. Momentum accumulated across steps and changes of representative acquires *vertical* components along the orbit, which move the product at second order. QuotientOpt transports the moment into the new coordinates and projects out its vertical part with an $r\times r$ Sylvester solve.
+2. **The state carried between steps.** The gradient of a product loss is always *horizontal*, meaning orthogonal to the orbit. Momentum is accumulated across steps and changes of representative, so it picks up *vertical* components along the orbit, and these move the product at second order. QuotientOpt transports the moment into the new coordinates and projects out its vertical part with an $r\times r$ Sylvester solve.
 
-The factors remain the trainable variables, and $X$ is never formed. In exact arithmetic the product trajectory does not depend on the initial factorization, and QuotientOpt is a momentum method on the manifold of matrices of rank $r$ under an explicit quotient metric, so the gauge drops out of the analysis as well.
+The factors remain the trainable variables, and $X$ is never formed. In exact arithmetic, the product trajectory does not depend on the initial factorization. QuotientOpt is a momentum method on the manifold of matrices of rank $r$ under an explicit quotient metric, so the gauge drops out of the analysis as well.
 
 ### Highlights
 
 - **Invariant by construction.** Started from twelve factorizations of the same matrix, QuotientOpt ends within $10^{-4}$ of the same product, while AdamW deviates by as much as the target itself.
 - **Better models.** Under matched tuning budgets, QuotientOpt improves held-out performance over AdamW on all five tasks, by 12–82%, with a more than five-fold lower test MSE on a signed-distance field.
-- **Sharp guarantees.** An explicit quotient geometry, a Hessian bound free of $1/\sigma_r(X)$, the exact stability region and optimal tuning of the local momentum dynamics, stochastic stationarity rates, a generalization bound for the full optimizer state, and a local excess risk that matches the Cramér–Rao bound.
+- **Sharp guarantees.** An explicit quotient geometry, a Hessian bound without the factor $1/\sigma_r(X)$, the exact stability region and optimal tuning of the local momentum dynamics, stochastic stationarity rates, a generalization bound for the full optimizer state, and a local excess risk that matches the Cramér–Rao bound.
 - **Cheap.** One $r\times r$ Sylvester solve per step on top of SGD with momentum, for $\mathcal{O}((m+d)r^2+r^3)$ extra work.
 
 ## Method
 
-QuotientOpt keeps one first-moment pair $M_t=(M_{B,t},M_{A,t})$, one array per factor, as SGD with momentum does, but it updates that state in the coordinates selected at the current step.
+Like SGD with momentum, QuotientOpt keeps one first-moment array per factor, $M_t=(M_{B,t},M_{A,t})$, but it updates this state in the coordinates chosen at the current step.
 
 <p align="center">
   <img src="assets/algorithm.png" width="540" alt="Algorithm 1: QuotientOpt">
@@ -65,8 +65,8 @@ $$
 The directions $V_p(\Omega)$ are vertical: they leave $BA$ unchanged to first order. A direction is horizontal exactly when its vertical load $C_p(\xi)$ vanishes.
 
 - **Balance (line 3).** The factors are replaced by a balanced representative of the same product, with $\bar B_t^\top\bar B_t=\bar A_t\bar A_t^\top=H_t$. The gauge $Q_t$ needs only $r\times r$ matrix functions of the two Gram matrices. Balancing changes neither $X_t$ nor the network function, and both balanced factors have condition number $\kappa(X_t)^{1/2}$, the best on the orbit.
-- **Transport (line 4).** The moment is a tangent vector at the previous factors, so it moves with the differential of the gauge action, which preserves the product direction it encodes. Reusing the old buffer, or transforming it like a gradient, would change that direction.
-- **Horizontal memory (lines 5–8).** The fresh gradient $\widehat g_t$ is horizontal, but the transported moment generally is not, so the vertical load of $\widehat M_t$ comes from the memory alone. Lines 7–8 remove it.
+- **Transport (line 4).** The moment is a tangent vector at the previous factors, so it moves with the differential of the gauge action, which preserves the product direction it encodes. Reusing the old buffer or transforming it like a gradient would change this direction.
+- **Horizontal memory (lines 5–8).** The new gradient $\widehat g_t$ is horizontal, but the transported moment in general is not, so the vertical load of $\widehat M_t$ comes only from the memory. Lines 7–8 remove it.
 - **Factor step (line 9).** The step starts from the balanced factors and is a second-order retraction on the manifold of matrices of rank $r$.
 
 Since $H_t\succ 0$, the Sylvester equation in line 7 has a unique solution. The eigenvalues of $H_t$ are the singular values $\sigma_i$ of $X_t$, so in an orthonormal eigenbasis $E_t$ of $H_t$ the solve is entrywise:
@@ -87,17 +87,17 @@ Informal statements of the main results; the paper gives the precise assumptions
 |:--|:--|
 | **Gauge&nbsp;invariance** | In exact arithmetic, for every $Q\in\mathrm{GL}(r)$, the runs from $(B_0,A_0)$ and from $(B_0Q, Q^{-1}A_0)$ produce the same products $X_t$ at every step. |
 | **Quotient&nbsp;geometry** | At balanced factors, the factor gradient is the horizontal lift of the Riemannian gradient $K_X(G)=U\Sigma U^\top G+GV\Sigma V^\top$ of an explicit quotient metric, where $X=U\Sigma V^\top$ and $G=\nabla f(X)$. |
-| **Vertical&nbsp;memory** | A vertical moment leaves the product unchanged to first order, but it moves every finite step by $\mathcal{O}(\eta^2\lVert\Omega\rVert_F)$. The projection removes exactly this term. |
+| **Vertical&nbsp;memory** | A vertical moment leaves the product unchanged to first order, but it moves every finite step by $\mathcal{O}(\eta^2\lVert\Omega\rVert_F)$. The projection removes this term. |
 | **Curvature** | $\lVert\mathrm{Hess}\ f(X)\rVert\le 2b\lVert\nabla^2 f(X)\rVert+\lVert\nabla f(X)\rVert_2$ whenever $\sigma_1(X)\le b$. The bound has no factor $1/\sigma_r(X)$, and its last coefficient cannot be reduced. |
 | **Deep&nbsp;factorizations** | For a balanced chain $X=W_L\cdots W_1$, the joint projection has condition number $\kappa(X)^{2/L}\cot^2\frac{\pi}{2L}$ and is solved by a discrete sine transform. |
-| **Local&nbsp;dynamics** | At a nondegenerate minimizer, the linearized iteration is stable if and only if $0\lt\eta(1-\beta)\Lambda\lt 2(1+\beta)$, and optimal tuning attains the heavy-ball rate $(\sqrt{\Lambda}-\sqrt{\mu})/(\sqrt{\Lambda}+\sqrt{\mu})$ of the quotient Hessian, whatever the factorization. |
+| **Local&nbsp;dynamics** | At a nondegenerate minimizer, the linearized iteration is stable if and only if $0\lt\eta(1-\beta)\Lambda\lt 2(1+\beta)$, and optimal tuning attains the heavy-ball rate $(\sqrt{\Lambda}-\sqrt{\mu})/(\sqrt{\Lambda}+\sqrt{\mu})$ of the quotient Hessian for every factorization. |
 | **Stochastic&nbsp;convergence** | With biased stochastic gradients and transported momentum, the average squared Riemannian gradient norm decays as $\mathcal{O}(T^{-1/2})$. Under restricted isometry, the rate is linear. |
-| **Generalization** | Balancing does not enlarge the predictor class, and an algorithmic-stability bound controls the generalization gap of the full optimizer state, momentum included. |
+| **Generalization** | Balancing does not enlarge the predictor class, and an algorithmic-stability bound controls the generalization gap of the full optimizer state, including the momentum. |
 | **Statistical&nbsp;efficiency** | For low-rank sensing with noise variance $\sigma_w^2$, $n\mathbb{E}\bigl[R(\widehat X_n)-R(X_\star)\bigr]\to\frac{1}{2}r(m+d-r)\sigma_w^2$, the Cramér–Rao bound for Gaussian noise. |
 
 ## Results
 
-We compare QuotientOpt with AdamW and SGD with momentum (SGD-M) applied to the same factors, and with *balance-only*, Algorithm 1 without lines 7–8. QuotientOpt and balance-only use $\beta=0.9$ and $\varepsilon=10^{-6}$. All methods share the search space of each task (13 settings per method on CiteSeer, the SDF, and matrix completion; six learning rates on Cora), and settings and checkpoints are selected on validation loss only. The five tasks are node classification on Cora and CiteSeer with a rank-4 GCN adapter, a sphere signed-distance field (SDF) fitted by a rank-8 SIREN, a Poisson problem solved by a rank-16 PINN, and rank-8 completion of a $128\times128$ matrix of condition number 100.
+We compare QuotientOpt with AdamW and SGD with momentum (SGD-M) applied to the same factors, and with *balance-only*, Algorithm 1 without lines 7–8. QuotientOpt and balance-only use $\beta=0.9$ and $\varepsilon=10^{-6}$. All methods share one search space per task (13 settings per method on CiteSeer, the SDF, and matrix completion; six learning rates on Cora), and we select settings and checkpoints on validation loss only. The five tasks are node classification on Cora and CiteSeer with a rank-4 GCN adapter, a sphere signed-distance field (SDF) fitted by a rank-8 SIREN, a Poisson problem solved by a rank-16 PINN, and rank-8 completion of a $128\times128$ matrix of condition number 100.
 
 ### Held-out performance
 
@@ -111,14 +111,14 @@ We compare QuotientOpt with AdamW and SGD with momentum (SGD-M) applied to the s
 
 <sub>Test cross-entropy on Cora and CiteSeer (test accuracy in parentheses), test MSE (×10⁻⁵) on the SDF, relative test error (×10⁻²) on the PINN, and epochs to 10⁻⁴ of the initial validation MSE on matrix completion; lower is better. Mean ± standard deviation over three initializations, or best of 13 settings on CiteSeer and matrix completion.</sub>
 
-QuotientOpt improves on AdamW on all five tasks and attains the best value on four of them. The difference lies in the step. AdamW and SGD-M move the factors, so the step they induce on the product depends on how the product is currently factored, and it changes as the factors drift along their orbit during training. QuotientOpt always steps from balanced factors, where the factor gradient is the Riemannian gradient of the quotient metric: its step depends on the product alone and is scaled by its singular values.
+QuotientOpt improves on AdamW on all five tasks and attains the best value on four of them. The difference comes from the step. AdamW and SGD-M move the factors, so the step they induce on the product depends on how the product is currently factored, and it changes as the factors drift along their orbit during training. QuotientOpt always steps from balanced factors, where the factor gradient is the Riemannian gradient of the quotient metric, so its step depends only on the product and is scaled by its singular values.
 
 <p align="center">
   <img src="assets/training_curves.png" width="100%" alt="Training curves on Cora, CiteSeer, the SDF, the Poisson PINN, and matrix completion">
 </p>
 <p align="center"><sub><b>Training curves of the runs in the table.</b> Validation loss on (a) Cora, (b) CiteSeer, (c) the SDF, and (d) the PINN, and training MSE on (e) matrix completion. In (a), (c), and (d), thin lines are the three initializations and thick lines their mean; balance-only is dotted.</sub></p>
 
-The advantage is largest where optimization is hardest. On the SDF, AdamW becomes unstable after about 1000 epochs, while QuotientOpt keeps improving and ends with a test error five times smaller. On both graphs, AdamW fits the training nodes fastest, yet its validation loss rises within the first epochs and settles far above that of QuotientOpt. Since balancing leaves the predictor class unchanged, these gains come from the optimization path, not from a different model.
+The advantage is largest where optimization is hardest. On the SDF, AdamW becomes unstable after about 1000 epochs, while QuotientOpt keeps improving and ends with a test error five times smaller. On both graphs, AdamW fits the training nodes fastest, but its validation loss rises within the first epochs and settles far above that of QuotientOpt. Balancing leaves the predictor class unchanged, so these gains come from the optimization path rather than from a different model.
 
 <details>
 <summary><b>Every initialization:</b> on Cora, the SDF, and the PINN, QuotientOpt is ahead of AdamW for each of the three</summary>
@@ -138,7 +138,7 @@ Every method starts from the same product written in twelve factorizations $\Phi
 </p>
 <p align="center"><sub><b>Product disagreement under twelve gauges</b> (rank-16 sensing). Final disagreement Δ<sub>T</sub> to the identity-gauge run under (a) scalar gauges <i>Q</i>&nbsp;=&nbsp;<i>qI</i> and (b) dense gauges of condition number κ(<i>Q</i>), and (c) mean vertical energy of the update; crosses mark diverged SGD-M runs.</sub></p>
 
-Under every gauge, both balanced methods end within $10^{-4}$ of the identity-gauge product, the level of rounding error. The factor optimizers fail for two different reasons. AdamW normalizes each coordinate of the factors, an operation that does not commute with a change of gauge, not even with a rotation, so it ends as far from the identity-gauge product as the target itself. SGD-M moves the product by a step that scales with $QQ^\top$, so an ill-conditioned gauge silently rescales its learning rate, and it diverges under five gauges. Balance-only is invariant too, but the moment it transports keeps a small vertical part. Panel (c) isolates the projection: it lowers the vertical energy of the update by eight orders of magnitude, to rounding level, so QuotientOpt is the only method that is both invariant and exactly horizontal.
+Under every gauge, both balanced methods end within $10^{-4}$ of the identity-gauge product, which is the level of rounding error. The factor optimizers fail for two different reasons. AdamW normalizes each coordinate of the factors. This normalization does not commute with a change of gauge, not even with a rotation, so AdamW ends as far from the identity-gauge product as the target itself. SGD-M moves the product by a step that scales with $QQ^\top$, so an ill-conditioned gauge rescales its learning rate, and SGD-M diverges under five gauges. Balance-only is invariant too, but the moment it transports keeps a small vertical part. Panel (c) isolates the projection, which lowers the vertical energy of the update by eight orders of magnitude, to rounding level. QuotientOpt is thus the only method that is both invariant and exactly horizontal.
 
 <details>
 <summary><b>During training:</b> the worst-gauge loss of AdamW peaks at 1183, and the vertical energy of QuotientOpt stays at rounding level at every update</summary>
@@ -161,7 +161,7 @@ Under every gauge, both balanced methods end within $10^{-4}$ of the identity-ga
 
 <sub>Epochs until the best of 13 settings brings the validation MSE below the target, a fraction of its initial value, within 2000 epochs; lower is better.</sub>
 
-QuotientOpt reaches every target first. Near a minimizer its iteration is heavy-ball momentum on the quotient Hessian, so its local speed is set by the curvature of the product alone, whereas AdamW keeps a normalized step as the gradient vanishes and oscillates around the solution. QuotientOpt thus reaches the matrix-completion targets 1.3–1.4 times sooner than AdamW, and on the SDF only the balanced methods reach $10^{-4}$.
+QuotientOpt reaches every target first. Near a minimizer, its iteration is heavy-ball momentum on the quotient Hessian, so its local speed depends only on the curvature of the product. In contrast, AdamW keeps a normalized step as the gradient vanishes and oscillates around the solution. As a result, QuotientOpt reaches the matrix-completion targets 1.3–1.4 times sooner than AdamW, and on the SDF only the balanced methods reach $10^{-4}$.
 
 ### Robustness to the learning rate
 
@@ -175,7 +175,7 @@ QuotientOpt reaches every target first. Near a minimizer its iteration is heavy-
 
 <sub>Best validation accuracy (%) on Cora at each learning rate, one column per rate; higher is better.</sub>
 
-A tuned comparison can hide a method that works only at its best setting, so we compare every learning rate on Cora. QuotientOpt is 5.6–6.4 points of validation accuracy above AdamW at every setting and the best or tied-best method at four of the six. This agrees with how its step is formed: balanced factors have singular values $\sigma_i(X)^{1/2}$ whichever factorization training has reached, so a learning rate means the same product step throughout training, whereas the effective step of a factor optimizer changes with the factor scales. From $10^{-4}$ upward, the validation cross-entropy of AdamW rises after an early minimum and ends two to three times above that of QuotientOpt.
+A tuned comparison can hide a method that works only at its best setting, so we compare every learning rate on Cora. At every learning rate, QuotientOpt is 5.6–6.4 points of validation accuracy above AdamW, and it is the best or tied-best method at four of the six. This agrees with how its step is formed. Balanced factors have singular values $\sigma_i(X)^{1/2}$ for any factorization that training reaches, so a learning rate gives the same product step throughout training, whereas the effective step of a factor optimizer changes with the factor scales. From $10^{-4}$ upward, the validation cross-entropy of AdamW rises after an early minimum and ends two to three times above that of QuotientOpt.
 
 <details>
 <summary><b>Cora:</b> validation cross-entropy at every learning rate</summary>
@@ -188,7 +188,7 @@ A tuned comparison can hide a method that works only at its best setting, so we 
 
 ### Balancing versus projection
 
-Balance-only and QuotientOpt differ only in lines 7–8. Balancing with transported memory accounts for the invariance and for most of the gain over the factor baselines: balance-only is within 0.13% of QuotientOpt on Cora, CiteSeer, and the PINN, and its curves nearly coincide with those of QuotientOpt. The projection adds the rest once training reaches small losses: it lowers the SDF test MSE further and reaches the fine targets 3–9% earlier. A vertical moment moves the product only at second order, which is negligible for one step but accumulates over the many small steps near a minimizer, and the projection removes it at the cost of one $r\times r$ Sylvester solve per step. Balancing thus fixes the point at which gradients are taken, and the projection fixes the memory carried between steps.
+Balance-only and QuotientOpt differ only in lines 7–8. Balancing with transported memory provides the invariance and most of the gain over the factor baselines: balance-only is within 0.13% of QuotientOpt on Cora, CiteSeer, and the PINN, and its curves nearly coincide with those of QuotientOpt. The projection adds the rest once training reaches small losses. It lowers the SDF test MSE further and reaches the fine targets 3–9% earlier. A vertical moment moves the product only at second order, which is negligible for one step but adds up over the many small steps near a minimizer, and the projection removes it with one $r\times r$ Sylvester solve per step. In short, balancing fixes the point at which gradients are taken, and the projection fixes the memory carried between steps.
 
 ## Installation
 
@@ -308,8 +308,7 @@ If you find this work useful, please cite:
 
 ```bibtex
 @misc{quotientopt2026,
-  title  = {Gauge-Invariant Low-Rank Optimization:
-            Balanced Quotient Geometry, Convergence, and Generalization},
+  title  = {QuotientOpt: Gauge-Invariant Optimization of Low-Rank Models},
   author = {{QuotientOpt contributors}},
   year   = {2026},
   url    = {https://github.com/Hik289/manifold-quotient-optimization}
