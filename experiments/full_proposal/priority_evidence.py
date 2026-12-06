@@ -29,6 +29,8 @@ def work(group,slot,total,device):
     import torch
     if device=='cpu':torch.set_num_threads(1)
     db=sqlite3.connect(ROOT/'queue.sqlite',timeout=120)
+    db.execute('PRAGMA journal_mode=WAL')
+    db.execute('CREATE TABLE IF NOT EXISTS jobs (id TEXT PRIMARY KEY, ordinal INTEGER, status TEXT, config TEXT, message TEXT, updated REAL)');db.commit()
     owner=f'priority {group} slot {slot}, device {device}'
     with db:
         db.execute("UPDATE jobs SET status='resume' WHERE status='running' AND message=?",(owner,))

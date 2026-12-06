@@ -16,6 +16,7 @@ experiments/full_proposal/data/
 *.pdf
 *.log
 *.pid
+*.lock
 *.sqlite*
 *.aux
 *.bbl

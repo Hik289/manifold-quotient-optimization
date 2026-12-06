@@ -1,6 +1,6 @@
 cff-version: 1.2.0
 message: If you use this repository, please cite it using the metadata below.
-title: 'QuotientOpt: Gauge-Invariant Low-Rank Optimization'
+title: 'Gauge-Invariant Low-Rank Optimization: Balanced Quotient Geometry, Convergence, and Generalization'
 type: software
 authors:
 - name: QuotientOpt contributors
