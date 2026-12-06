@@ -97,36 +97,36 @@ Informal statements of the main results; the paper gives the precise assumptions
 
 ## Results
 
-We compare QuotientOpt with AdamW and SGD with momentum (SGD-M) applied to the same factors, and with *balance-only*. QuotientOpt and balance-only use $\beta=0.9$ and $\varepsilon=10^{-6}$. All methods share the search space of each task (13 settings per method on CiteSeer, the SDF, and matrix completion; six learning rates on Cora), and settings and checkpoints are selected on validation loss only. The five tasks are node classification on Cora and CiteSeer with a rank-4 GCN adapter, a sphere signed-distance field (SDF) fitted by a rank-8 SIREN, a Poisson problem solved by a rank-16 PINN, and rank-8 completion of a $128\times128$ matrix of condition number 100.
+We compare QuotientOpt with AdamW and SGD with momentum (SGD-M) applied to the same factors, and with *balance-only*, Algorithm 1 without lines 7–8. QuotientOpt and balance-only use $\beta=0.9$ and $\varepsilon=10^{-6}$. All methods share the search space of each task (13 settings per method on CiteSeer, the SDF, and matrix completion; six learning rates on Cora), and settings and checkpoints are selected on validation loss only. The five tasks are node classification on Cora and CiteSeer with a rank-4 GCN adapter, a sphere signed-distance field (SDF) fitted by a rank-8 SIREN, a Poisson problem solved by a rank-16 PINN, and rank-8 completion of a $128\times128$ matrix of condition number 100.
 
 ### Held-out performance
 
-| Method | Cora<br><sub>CE ↓</sub> | CiteSeer<br><sub>CE ↓ (accuracy)</sub> | SDF<br><sub>MSE ×10⁻⁵ ↓</sub> | Poisson PINN<br><sub>error ×10⁻² ↓</sub> | Matrix completion<br><sub>epochs ↓</sub> |
+| Method | Cora | CiteSeer | SDF | Poisson PINN | Matrix completion |
 |:--|:--:|:--:|:--:|:--:|:--:|
-| AdamW | 1.14 ± 0.08 | 1.38 (45.7%) | 6.21 ± 0.17 | 6.16 ± 0.30 | 138 |
-| SGD-M | **0.87 ± 0.06** | 1.25 (54.2%) | 26.2 ± 6.2 | 7.22 ± 0.70 | &gt;2000 |
-| Balance-only (ablation) | 0.88 ± 0.06 | **1.22** (65.1%) | 1.18 ± 0.07 | 4.98 ± 0.30 | 117 |
-| **QuotientOpt (ours)** | 0.88 ± 0.06 | **1.22** (65.1%) | **1.10 ± 0.26** | **4.97 ± 0.30** | **107** |
-| *Change vs. AdamW* | *−23%* | *−12%* | *−82%* | *−19%* | *−22%* |
+| AdamW | 1.14&nbsp;±&nbsp;0.08 | 1.38 (45.7%) | 6.21&nbsp;±&nbsp;0.17 | 6.16&nbsp;±&nbsp;0.30 | 138 |
+| SGD-M | **0.87&nbsp;±&nbsp;0.06** | 1.25 (54.2%) | 26.2&nbsp;±&nbsp;6.2 | 7.22&nbsp;±&nbsp;0.70 | &gt;2000 |
+| Balance-only (ablation) | 0.88&nbsp;±&nbsp;0.06 | **1.22** (**65.1%**) | 1.18&nbsp;±&nbsp;0.07 | 4.98&nbsp;±&nbsp;0.30 | 117 |
+| **QuotientOpt (ours)** | 0.88&nbsp;±&nbsp;0.06 | **1.22** (**65.1%**) | **1.10&nbsp;±&nbsp;0.26** | **4.97&nbsp;±&nbsp;0.30** | **107** |
+| *Change vs. AdamW* | *↓ 23%* | *↓ 12% (↑ 19.4 points)* | *↓ 82%* | *↓ 19%* | *↓ 22%* |
 
-<sub>Held-out performance under matched tuning budgets (lower is better). Cora, SDF, and PINN: mean ± standard deviation over three initializations; CiteSeer and matrix completion: best of 13 settings. CiteSeer test accuracy is in parentheses, and matrix completion reports the epochs needed to reach 10⁻⁴ of the initial validation MSE. Best values are in bold.</sub>
+<sub>Test cross-entropy on Cora and CiteSeer (test accuracy in parentheses), test MSE (×10⁻⁵) on the SDF, relative test error (×10⁻²) on the PINN, and epochs to 10⁻⁴ of the initial validation MSE on matrix completion; lower is better. Mean ± standard deviation over three initializations, or best of 13 settings on CiteSeer and matrix completion.</sub>
 
-QuotientOpt improves on AdamW on all five tasks, by 12–82%, and attains the best value on four of them. The gains are largest where optimization is hardest: on the SDF its test MSE is more than five times smaller than that of AdamW, and on CiteSeer its test accuracy is almost twenty points higher. On Cora, the SDF, and the PINN, QuotientOpt is ahead of AdamW for each of the three initializations.
+QuotientOpt improves on AdamW on all five tasks and attains the best value on four of them. The difference lies in the step. AdamW and SGD-M move the factors, so the step they induce on the product depends on how the product is currently factored, and it changes as the factors drift along their orbit during training. QuotientOpt always steps from balanced factors, where the factor gradient is the Riemannian gradient of the quotient metric: its step depends on the product alone and is scaled by its singular values.
 
 <p align="center">
-  <img src="assets/training_curves.png" width="100%" alt="Training curves on Cora, CiteSeer, the SDF, and matrix completion">
+  <img src="assets/training_curves.png" width="100%" alt="Training curves on Cora, CiteSeer, the SDF, the Poisson PINN, and matrix completion">
 </p>
-<p align="center"><sub><b>Training curves of the runs in the table.</b> Validation loss on (a) Cora, (b) CiteSeer, and (c) the SDF, and training MSE on (d) matrix completion. In (a) and (c), thin lines are the three initializations and thick lines their mean; balance-only is dotted.</sub></p>
+<p align="center"><sub><b>Training curves of the runs in the table.</b> Validation loss on (a) Cora, (b) CiteSeer, (c) the SDF, and (d) the PINN, and training MSE on (e) matrix completion. In (a), (c), and (d), thin lines are the three initializations and thick lines their mean; balance-only is dotted.</sub></p>
 
-On both graphs, the validation loss of AdamW rises early and settles far above that of QuotientOpt. On the SDF, AdamW becomes unstable after about 1000 epochs while QuotientOpt keeps improving, and on matrix completion QuotientOpt reaches the numerical floor within a few hundred epochs while AdamW oscillates.
+The advantage is largest where optimization is hardest. On the SDF, AdamW becomes unstable after about 1000 epochs, while QuotientOpt keeps improving and ends with a test error five times smaller. On both graphs, AdamW fits the training nodes fastest, yet its validation loss rises within the first epochs and settles far above that of QuotientOpt. Since balancing leaves the predictor class unchanged, these gains come from the optimization path, not from a different model.
 
 <details>
-<summary><b>Poisson PINN:</b> the balanced methods finish lowest for every initialization</summary>
+<summary><b>Every initialization:</b> on Cora, the SDF, and the PINN, QuotientOpt is ahead of AdamW for each of the three</summary>
 <br>
 <p align="center">
-  <img src="assets/poisson_pinn.png" width="520" alt="Validation loss on the Poisson PINN">
+  <img src="assets/initializations.png" width="100%" alt="Test loss of every run across three initializations">
 </p>
-<p align="center"><sub>Validation loss on the Poisson PINN (rank 16, learning rate 10⁻³). Thin lines are the three initializations and thick lines their mean.</sub></p>
+<p align="center"><sub>Test loss of every run on (a) Cora, (b) the SDF, and (c) the PINN. Markers are the three initializations and bars their mean.</sub></p>
 </details>
 
 ### Invariance to the factorization
@@ -136,9 +136,18 @@ Every method starts from the same product written in twelve factorizations $\Phi
 <p align="center">
   <img src="assets/gauge_invariance.png" width="100%" alt="Product disagreement under twelve gauges and vertical update energy">
 </p>
-<p align="center"><sub><b>Product disagreement under twelve gauges</b> (rank-16 sensing). Final disagreement Δ<sub>T</sub> with the identity-gauge run for (a) scalar gauges <i>Q</i>&nbsp;=&nbsp;<i>qI</i> and (b) dense gauges of condition number κ(<i>Q</i>), and (c) mean vertical energy of the update direction. Crosses mark SGD-M runs that diverged.</sub></p>
+<p align="center"><sub><b>Product disagreement under twelve gauges</b> (rank-16 sensing). Final disagreement Δ<sub>T</sub> to the identity-gauge run under (a) scalar gauges <i>Q</i>&nbsp;=&nbsp;<i>qI</i> and (b) dense gauges of condition number κ(<i>Q</i>), and (c) mean vertical energy of the update; crosses mark diverged SGD-M runs.</sub></p>
 
-Under every gauge, both balanced methods end within $10^{-4}$ of the identity-gauge product, as predicted for exact arithmetic. AdamW deviates by as much as the target itself, and SGD-M, whose unbalanced step depends on $QQ^\top$, diverges under five gauges. Panel (c) isolates the projection: the Sylvester correction lowers the vertical energy of the update by eight orders of magnitude, to numerical zero, so QuotientOpt is the only method that is both invariant to the factorization and exactly horizontal.
+Under every gauge, both balanced methods end within $10^{-4}$ of the identity-gauge product, the level of rounding error. The factor optimizers fail for two different reasons. AdamW normalizes each coordinate of the factors, an operation that does not commute with a change of gauge, not even with a rotation, so it ends as far from the identity-gauge product as the target itself. SGD-M moves the product by a step that scales with $QQ^\top$, so an ill-conditioned gauge silently rescales its learning rate, and it diverges under five gauges. Balance-only is invariant too, but the moment it transports keeps a small vertical part. Panel (c) isolates the projection: it lowers the vertical energy of the update by eight orders of magnitude, to rounding level, so QuotientOpt is the only method that is both invariant and exactly horizontal.
+
+<details>
+<summary><b>During training:</b> the worst-gauge loss of AdamW peaks at 1183, and the vertical energy of QuotientOpt stays at rounding level at every update</summary>
+<br>
+<p align="center">
+  <img src="assets/gauge_training.png" width="100%" alt="Worst training loss over the twelve gauges and vertical energy of the update during training">
+</p>
+<p align="center"><sub>(a) Largest training loss over the twelve gauges and (b) vertical energy of the update direction, averaged over the finished runs. SGD-M is absent from (a) because it diverges under five gauges.</sub></p>
+</details>
 
 ### Speed at fine accuracy
 
@@ -148,10 +157,11 @@ Under every gauge, both balanced methods end within $10^{-4}$ of the identity-ga
 | SGD-M | &gt;2000 | &gt;2000 | &gt;2000 |
 | Balance-only | 1183 | 117 | 162 |
 | **QuotientOpt (ours)** | **1142** | **107** | **150** |
+| *Speed-up vs. AdamW* | *&gt;1.75×* | *1.29×* | *1.43×* |
 
-<sub>Epochs until the best validation MSE over the 13 settings of a method first falls below the given fraction of its initial value (lower is better), within 2000 epochs.</sub>
+<sub>Epochs until the best of 13 settings brings the validation MSE below the target, a fraction of its initial value, within 2000 epochs; lower is better.</sub>
 
-QuotientOpt reaches every target first, as the local theory predicts: 22–30% earlier than AdamW on matrix completion, while on the SDF only the balanced methods reach $10^{-4}$ and SGD-M reaches no target.
+QuotientOpt reaches every target first. Near a minimizer its iteration is heavy-ball momentum on the quotient Hessian, so its local speed is set by the curvature of the product alone, whereas AdamW keeps a normalized step as the gradient vanishes and oscillates around the solution. QuotientOpt thus reaches the matrix-completion targets 1.3–1.4 times sooner than AdamW, and on the SDF only the balanced methods reach $10^{-4}$.
 
 ### Robustness to the learning rate
 
@@ -161,10 +171,11 @@ QuotientOpt reaches every target first, as the local theory predicts: 22–30% e
 | SGD-M | 61.6 | 69.4 | 70.2 | **71.8** | 71.2 | **74.2** |
 | Balance-only | **61.8** | **69.8** | **70.6** | 71.2 | **71.8** | 73.0 |
 | **QuotientOpt (ours)** | **61.8** | **69.8** | **70.6** | 71.2 | **71.8** | 73.0 |
+| *Gain vs. AdamW* | *+5.8* | *+6.4* | *+6.2* | *+5.6* | *+5.6* | *+5.8* |
 
-<sub>Best validation accuracy (%) on Cora at each learning rate (higher is better).</sub>
+<sub>Best validation accuracy (%) on Cora at each learning rate, one column per rate; higher is better.</sub>
 
-Across more than two orders of magnitude, QuotientOpt is about six points of validation accuracy above AdamW at every learning rate, and it is the best or tied-best method at four of the six. The gain is a property of the update, not of a tuned step size: from $10^{-4}$ upward, the final validation cross-entropy of AdamW is two to three times that of QuotientOpt.
+A tuned comparison can hide a method that works only at its best setting, so we compare every learning rate on Cora. QuotientOpt is 5.6–6.4 points of validation accuracy above AdamW at every setting and the best or tied-best method at four of the six. This agrees with how its step is formed: balanced factors have singular values $\sigma_i(X)^{1/2}$ whichever factorization training has reached, so a learning rate means the same product step throughout training, whereas the effective step of a factor optimizer changes with the factor scales. From $10^{-4}$ upward, the validation cross-entropy of AdamW rises after an early minimum and ends two to three times above that of QuotientOpt.
 
 <details>
 <summary><b>Cora:</b> validation cross-entropy at every learning rate</summary>
@@ -172,12 +183,12 @@ Across more than two orders of magnitude, QuotientOpt is about six points of val
 <p align="center">
   <img src="assets/cora_learning_rates.png" width="100%" alt="Validation cross-entropy on Cora, one panel per learning rate">
 </p>
-<p align="center"><sub>Validation cross-entropy on Cora, one panel per learning rate.</sub></p>
+<p align="center"><sub>Validation cross-entropy of every Cora run, one panel per learning rate.</sub></p>
 </details>
 
 ### Balancing versus projection
 
-Balance-only and QuotientOpt differ only in lines 7–8. Balancing with transported memory accounts for the invariance and for most of the gain over the factor baselines: balance-only is within 0.13% of QuotientOpt on Cora, CiteSeer, and the PINN, and its curves nearly coincide with those of QuotientOpt. The projection adds the rest where training reaches small losses. It lowers the SDF test MSE further and reaches the fine targets 3–9% earlier, as expected for an effect that acts at second order and accumulates over many small steps, at the cost of one $r\times r$ Sylvester solve per step.
+Balance-only and QuotientOpt differ only in lines 7–8. Balancing with transported memory accounts for the invariance and for most of the gain over the factor baselines: balance-only is within 0.13% of QuotientOpt on Cora, CiteSeer, and the PINN, and its curves nearly coincide with those of QuotientOpt. The projection adds the rest once training reaches small losses: it lowers the SDF test MSE further and reaches the fine targets 3–9% earlier. A vertical moment moves the product only at second order, which is negligible for one step but accumulates over the many small steps near a minimizer, and the projection removes it at the cost of one $r\times r$ Sylvester solve per step. Balancing thus fixes the point at which gradients are taken, and the projection fixes the memory carried between steps.
 
 ## Installation
 
@@ -239,14 +250,14 @@ Every run is a JSON configuration executed by [`run.py`](experiments/full_propos
 cd experiments/full_proposal
 
 # CiteSeer, SDF, and matrix completion, 13 settings per method:
-# held-out table (CiteSeer, matrix completion), fine-accuracy table, curves (b) and (d)
+# held-out table (CiteSeer, matrix completion), fine-accuracy table, curves (b) and (e)
 python new_task_campaign_v1/campaign.py
 python factor_step_campaign_v1/campaign.py
 
 # Cora and SDF, three initializations: held-out table, curves (a) and (c)
 python initialization_confirmation_v1/campaign.py
 
-# Poisson PINN, initializations 43 and 44: held-out table, PINN curves
+# Poisson PINN, initializations 43 and 44: held-out table, curves (d)
 python focused_poisson_v1/campaign.py
 
 # Gauge control (twelve gauges) and Cora learning-rate sweep
@@ -259,6 +270,15 @@ python priority_evidence.py --group graph_lr
 - Cora and CiteSeer are downloaded through PyTorch Geometric into `$QUOTIENT_DATA` (by default a `data/` folder next to the code). The SDF, PINN, sensing, and completion data are generated with fixed seeds.
 - Matrix completion and the gauge control run in a few minutes on a CPU. Results can differ slightly across hardware, because unstable baseline runs are sensitive to floating-point details.
 - The initialization-42 PINN runs are the matching configurations of the full grid in [`grid.py`](experiments/full_proposal/grid.py), which lists many more settings than the paper reports.
+
+Every figure of the paper is redrawn from bundled plot data, without rerunning any experiment:
+
+```bash
+python figure_code/plot_icml_figures.py       # training curves and gauge control
+python figure_code/plot_appendix_figures.py   # figures of the experimental appendix
+```
+
+The figures are written to `figures/`. After the campaigns have finished, `python combine_new_campaigns.py` and `python evidence_report.py` (in `experiments/full_proposal/`) collect their run records, and `python figure_code/plot_appendix_figures.py --rebuild` then redraws the appendix figures from those records.
 
 ## Repository structure
 
@@ -278,9 +298,8 @@ python priority_evidence.py --group graph_lr
 │   └── tests/                      # numerical tests of the geometric identities
 ├── analysis/                       # float64 checks of the paper's identities and constants
 ├── examples/                       # configuration of the CPU smoke run
-├── figure_code/                    # bundled plot data and loss-figure script
-├── assets/                         # figures of this README
-└── paper/                          # LaTeX source of an earlier draft of the paper
+├── figure_code/                    # scripts and bundled plot data for every figure
+└── assets/                         # figures of this README
 ```
 
 ## Citation

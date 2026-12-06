@@ -25,3 +25,6 @@ experiments/full_proposal/data/
 *.fls
 *.out
 .latex-build/
+# figure outputs of figure_code/ and any local LaTeX draft
+figures/
+paper/
