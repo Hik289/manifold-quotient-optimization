@@ -11,14 +11,14 @@
 <p><b>QuotientOpt</b> is a momentum optimizer for low-rank factors whose trajectory<br>depends only on the product <i>X</i>&nbsp;=&nbsp;<i>BA</i>, not on how the product is factored.</p>
 
 <p>
-<a href="#overview">Overview</a> &nbsp;·&nbsp;
-<a href="#method">Method</a> &nbsp;·&nbsp;
-<a href="#theory-at-a-glance">Theory</a> &nbsp;·&nbsp;
-<a href="#results">Results</a> &nbsp;·&nbsp;
-<a href="#installation">Installation</a> &nbsp;·&nbsp;
-<a href="#using-quotientopt">Usage</a> &nbsp;·&nbsp;
-<a href="#reproducing-the-paper">Reproduction</a> &nbsp;·&nbsp;
-<a href="#citation">Citation</a>
+<a href="#-overview"><b>Overview</b></a> &nbsp;·&nbsp;
+<a href="#-method"><b>Method</b></a> &nbsp;·&nbsp;
+<a href="#-theory-at-a-glance"><b>Theory</b></a> &nbsp;·&nbsp;
+<a href="#-results"><b>Results</b></a> &nbsp;·&nbsp;
+<a href="#-installation"><b>Installation</b></a> &nbsp;·&nbsp;
+<a href="#-using-quotientopt"><b>Usage</b></a> &nbsp;·&nbsp;
+<a href="#-reproducing-the-paper"><b>Reproduction</b></a> &nbsp;·&nbsp;
+<a href="#-citation"><b>Citation</b></a>
 </p>
 
 </div>
@@ -28,7 +28,7 @@
 </p>
 <p align="center"><sub><b>One iteration of QuotientOpt.</b> Upper row, the product path: balance the factors, take the gradient at the balanced pair, split the moment into horizontal and vertical parts, step, and rebalance. Lower row, the state path: transport and accumulate the moment, then remove its vertical part with an <i>r</i>&nbsp;×&nbsp;<i>r</i> Sylvester solve.</sub></p>
 
-## Overview
+## 📖 Overview
 
 Low-rank models write a weight matrix as a product $X=BA$ of thin factors $B\in\mathbb{R}^{m\times r}$ and $A\in\mathbb{R}^{r\times d}$. This form underlies LoRA and its many variants, memory-efficient training, and Burer–Monteiro methods for matrix sensing and completion. It is also redundant: for every invertible $Q\in\mathrm{GL}(r)$, the factors $(BQ, Q^{-1}A)$ represent the same matrix. The loss is constant along this *gauge orbit*, but the steps of standard optimizers are not. They act on the factors, so their steps and momentum buffers depend on an arbitrary choice of representative, and two runs that start from the same matrix can end at different products.
 
@@ -46,7 +46,7 @@ The factors remain the trainable variables, and $X$ is never formed. In exact ar
 - **Sharp guarantees.** An explicit quotient geometry, a Hessian bound without the factor $1/\sigma_r(X)$, the exact stability region and optimal tuning of the local momentum dynamics, stochastic stationarity rates, a generalization bound for the full optimizer state, and a local excess risk that matches the Cramér–Rao bound.
 - **Cheap.** One $r\times r$ Sylvester solve per step on top of SGD with momentum, for $\mathcal{O}((m+d)r^2+r^3)$ extra work.
 
-## Method
+## 🧩 Method
 
 Like SGD with momentum, QuotientOpt keeps one first-moment array per factor, $M_t=(M_{B,t},M_{A,t})$, but it updates this state in the coordinates chosen at the current step.
 
@@ -79,7 +79,7 @@ $$
 
 With $\varepsilon=0$ this is the exact projection onto the horizontal space; a small $\varepsilon\gt 0$ damps it. Every operation acts on $m\times r$, $r\times d$, or $r\times r$ matrices, so a step costs $\mathcal{O}((m+d)r^2+r^3)$ on top of the gradient. *Balance-only*, the ablation in our experiments, skips lines 7–8.
 
-## Theory at a glance
+## 📐 Theory at a glance
 
 Informal statements of the main results; the paper gives the precise assumptions and constants.
 
@@ -95,7 +95,7 @@ Informal statements of the main results; the paper gives the precise assumptions
 | **Generalization** | Balancing does not enlarge the predictor class, and an algorithmic-stability bound controls the generalization gap of the full optimizer state, including the momentum. |
 | **Statistical&nbsp;efficiency** | For low-rank sensing with noise variance $\sigma_w^2$, $n\mathbb{E}\bigl[R(\widehat X_n)-R(X_\star)\bigr]\to\frac{1}{2}r(m+d-r)\sigma_w^2$, the Cramér–Rao bound for Gaussian noise. |
 
-## Results
+## 📊 Results
 
 We compare QuotientOpt with AdamW and SGD with momentum (SGD-M) applied to the same factors, and with *balance-only*, Algorithm 1 without lines 7–8. QuotientOpt and balance-only use $\beta=0.9$ and $\varepsilon=10^{-6}$. All methods share one search space per task (13 settings per method on CiteSeer, the SDF, and matrix completion; six learning rates on Cora), and we select settings and checkpoints on validation loss only. The five tasks are node classification on Cora and CiteSeer with a rank-4 GCN adapter, a sphere signed-distance field (SDF) fitted by a rank-8 SIREN, a Poisson problem solved by a rank-16 PINN, and rank-8 completion of a $128\times128$ matrix of condition number 100.
 
@@ -190,7 +190,9 @@ A tuned comparison can hide a method that works only at its best setting, so we 
 
 Balance-only and QuotientOpt differ only in lines 7–8. Balancing with transported memory provides the invariance and most of the gain over the factor baselines: balance-only is within 0.13% of QuotientOpt on Cora, CiteSeer, and the PINN, and its curves nearly coincide with those of QuotientOpt. The projection adds the rest once training reaches small losses. It lowers the SDF test MSE further and reaches the fine targets 3–9% earlier. A vertical moment moves the product only at second order, which is negligible for one step but adds up over the many small steps near a minimizer, and the projection removes it with one $r\times r$ Sylvester solve per step. In short, balancing fixes the point at which gradients are taken, and the projection fixes the memory carried between steps.
 
-## Installation
+<a name="installation"></a>
+
+## 💻 Installation
 
 ```bash
 git clone https://github.com/Hik289/manifold-quotient-optimization.git
@@ -210,7 +212,7 @@ python -m pytest experiments/tests -q
 
 The smoke run writes its configuration, checkpoints, and per-epoch record to `outputs/<run-id>/`; it checks that the code runs and is not a paper result. The tests verify the geometric identities, including balancing, the Sylvester projection, horizontality, and gauge consistency.
 
-## Using QuotientOpt
+## 🚀 Using QuotientOpt
 
 QuotientOpt trains the factors of `LowRankLinear` layers, which compute $W_0+BA$ with a frozen base $W_0$; pass `frozen_base=False` for a purely low-rank layer. Call `prepare()` before each forward pass and `step()` after each backward pass:
 
@@ -242,7 +244,7 @@ for x, y in loader:
 - Parameters outside the factors, such as biases and dense layers, are updated by AdamW with the same learning rate, as in all experiments of the paper.
 - Balancing needs full-rank factors, so `LowRankLinear` initializes $B$ small but not at zero.
 
-## Reproducing the paper
+## 🧪 Reproducing the paper
 
 Every run is a JSON configuration executed by [`run.py`](experiments/full_proposal/run.py), which saves complete, resumable checkpoints. The campaigns behind the paper fix their configurations in a `plan.json` and carry a copy of the training code that produced them:
 
@@ -280,7 +282,7 @@ python figure_code/plot_appendix_figures.py   # figures of the experimental appe
 
 The figures are written to `figures/`. After the campaigns have finished, `python combine_new_campaigns.py` and `python evidence_report.py` (in `experiments/full_proposal/`) collect their run records, and `python figure_code/plot_appendix_figures.py --rebuild` then redraws the appendix figures from those records.
 
-## Repository structure
+## 📁 Repository structure
 
 ```text
 .
@@ -302,7 +304,7 @@ The figures are written to `figures/`. After the campaigns have finished, `pytho
 └── assets/                         # figures of this README
 ```
 
-## Citation
+## 📝 Citation
 
 If you find this work useful, please cite:
 
@@ -315,6 +317,6 @@ If you find this work useful, please cite:
 }
 ```
 
-## License
+## 📜 License
 
 This project is released under the [MIT License](LICENSE).
