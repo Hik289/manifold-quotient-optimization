@@ -1,7 +1,27 @@
 cff-version: 1.2.0
-message: If you use this repository, please cite it using the metadata below.
+message: If you use this code, please cite the paper as below.
 title: 'QuotientOpt: Gauge-Invariant Optimization of Low-Rank Models'
 type: software
 authors:
-- name: QuotientOpt contributors
+  - name: QuotientOpt contributors
 repository-code: https://github.com/Hik289/manifold-quotient-optimization
+license: MIT
+abstract: >-
+  QuotientOpt is a momentum optimizer for low-rank factors X = BA whose product
+  trajectory does not depend on how X is factored. It balances the factors at
+  every step, transports the momentum into the new coordinates, and projects out
+  its component along the symmetry orbit with an r-by-r Sylvester solve.
+keywords:
+  - low-rank adaptation
+  - Riemannian optimization
+  - quotient manifold
+  - gauge symmetry
+  - momentum
+preferred-citation:
+  type: unpublished
+  title: 'QuotientOpt: Gauge-Invariant Optimization of Low-Rank Models'
+  authors:
+    - name: Anonymous Authors
+  year: 2026
+  status: submitted
+  url: https://github.com/Hik289/manifold-quotient-optimization

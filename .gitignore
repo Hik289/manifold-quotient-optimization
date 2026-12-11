@@ -28,3 +28,9 @@ experiments/full_proposal/data/
 # figure outputs of figure_code/ and any local LaTeX draft
 figures/
 paper/
+
+.pytest_cache/
+# outputs of the numerical checks and of the archived prototype
+analysis/*_checks.json
+experiments/full_proposal/geometry_checks.json
+archive/numpy_prototype/*.json

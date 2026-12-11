@@ -12,7 +12,7 @@ with every quantity needed for the three-part story:
 """
 import json, numpy as np, os
 from pathlib import Path
-os.chdir(Path(__file__).resolve().parents[1] / 'experiments')
+os.chdir(Path(__file__).resolve().parent)  # the prototype scripts write results.json next to themselves
 
 def load(f): return json.load(open(f))
 def jl(f):
@@ -196,7 +196,7 @@ for cond in [100.0, 1000.0]:
         qo_ratio=next(s for s in p2 if s['method']=='quotientopt' and s['cond']==cond)['kfac_over_sqrtkappa_final'])
 OUT['theory_vs_obs'] = tvc
 
-json.dump(OUT, open(Path(__file__).resolve().parents[1] / 'analysis_tables.json','w'),
+json.dump(OUT, open(Path(__file__).resolve().parent / 'analysis_tables.json','w'),
           indent=1, default=float)
 print('WROTE analysis_tables.json')
 print('sections:', list(OUT.keys()))
