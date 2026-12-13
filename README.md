@@ -224,8 +224,8 @@ Balance-only and QuotientOpt differ only in lines 7–8. Balancing with transpor
 git clone https://github.com/Hik289/manifold-quotient-optimization.git
 cd manifold-quotient-optimization
 python -m venv .venv && source .venv/bin/activate
-pip install -r requirements.txt               # NumPy, SciPy, PyTorch, Matplotlib
-pip install -r requirements-benchmarks.txt    # optional: PyTorch Geometric and the other benchmark libraries
+pip install -r requirements.txt             # NumPy, SciPy, PyTorch, Matplotlib
+pip install -r requirements-benchmarks.txt  # optional: PyTorch Geometric, OGB, timm, ...
 ```
 
 The code requires Python 3.9 or later and PyTorch 2.0 or later. Only the graph benchmarks need `requirements-benchmarks.txt`; every other task in the paper runs on generated data.
@@ -244,18 +244,18 @@ model = torch.nn.Sequential(
     LowRankLinear(784, 256, rank=8), torch.nn.ReLU(),
     LowRankLinear(256, 10, rank=8),
 )
-# To adapt a pretrained layer instead: model[0] = replace_linear(pretrained_linear, rank=8)
+# Or adapt a pretrained layer: model[0] = replace_linear(pretrained_linear, rank=8)
 
 optimizer = FactorOptimizer(model, dict(
     method="quotientopt", lr=1e-3, beta=0.9, eps=1e-6, balance_interval=1,
 ))
 
 for x, y in loader:
-    optimizer.prepare()                      # lines 3-4: balance the factors, transport the moment
+    optimizer.prepare()     # lines 3-4: balance the factors, transport the moment
     loss = torch.nn.functional.cross_entropy(model(x), y)
     optimizer.zero_grad(model)
     loss.backward()
-    optimizer.step()                         # lines 5-9: accumulate, project, take the factor step
+    optimizer.step()        # lines 5-9: accumulate, project, take the factor step
 ```
 
 - `method="balance_only"` runs the ablation, and `"adamw"` and `"sgdm"` run the factor baselines of the paper.
@@ -295,7 +295,7 @@ Every run is a JSON configuration executed by [`run.py`](experiments/full_propos
 
 ### Figures
 
-Every figure of the paper is redrawn from bundled plot data, without rerunning any experiment:
+Every plot in the paper is redrawn from bundled data, without rerunning any experiment:
 
 ```bash
 python figure_code/plot_icml_figures.py       # Figures 2 and 3
@@ -317,23 +317,23 @@ These scripts evaluate the paper's identities in double precision on small rando
 
 ```text
 .
-├── experiments/full_proposal/      # PyTorch implementation used in the paper
-│   ├── geometry_torch.py           # QuotientOpt: balancing, transport, Sylvester projection
-│   ├── run.py                      # one resumable run from a JSON configuration
-│   ├── models_full.py              # models with low-rank layers: GCN, SIREN, PINN, ...
-│   ├── datasets_full.py            # data loading and fixed splits
-│   ├── chain.py                    # depth-L chains with a joint projection
-│   ├── grid.py                     # full task and hyperparameter grid
-│   ├── priority_evidence.py        # gauge control and Cora learning-rate sweep
-│   ├── check_geometry.py           # regression checks of the geometry
-│   ├── *_v1/                       # frozen campaigns: plan.json and the code that ran them
-│   └── recovery_v2/                # replays of stopped runs and the SGD-M backtracking control
-├── analysis/                       # double-precision checks of the paper's identities
-├── figure_code/                    # plotting scripts, figure style, and bundled plot data
-├── tests/                          # unit tests of the PyTorch implementation
-├── examples/                       # configuration of the CPU smoke run
-├── assets/                         # figures of this README
-└── archive/                        # NumPy prototype and superseded scripts, not used in the paper
+├── experiments/full_proposal/  # PyTorch implementation used in the paper
+│   ├── geometry_torch.py       # QuotientOpt: balancing, transport, Sylvester projection
+│   ├── run.py                  # one resumable run from a JSON configuration
+│   ├── models_full.py          # models with low-rank layers: GCN, SIREN, PINN, ...
+│   ├── datasets_full.py        # data loading and fixed splits
+│   ├── chain.py                # depth-L chains with a joint projection
+│   ├── grid.py                 # full task and hyperparameter grid
+│   ├── priority_evidence.py    # gauge control and Cora learning-rate sweep
+│   ├── check_geometry.py       # regression checks of the geometry
+│   ├── *_v1/                   # frozen campaigns: plan.json and the code that ran them
+│   └── recovery_v2/            # replays of stopped runs and SGD-M with backtracking
+├── analysis/                   # double-precision checks of the paper's identities
+├── figure_code/                # plotting scripts, figure style, and bundled plot data
+├── tests/                      # unit tests of the PyTorch implementation
+├── examples/                   # configuration of the CPU smoke run
+├── assets/                     # figures of this README
+└── archive/                    # NumPy prototype and old scripts, not used in the paper
 ```
 
 ## Citation
