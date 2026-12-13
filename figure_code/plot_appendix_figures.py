@@ -1,13 +1,15 @@
-"""Appendix experiment figures, drawn in the style of the main-text figures.
+"""Appendix experiment figures, drawn in the shared style of figstyle.py.
 
 Every curve comes from appendix_plot_data.json.gz in this folder, which holds
 the plotted run records.  With --rebuild, the bundle is first regenerated from
-the run records that the campaigns write under experiments/full_proposal.  Nothing is smoothed
-or truncated except where an axis limit is stated.  Fonts, colours, line
-styles and widths match plot_icml_figures.py.
+the run records that the campaigns write under experiments/full_proposal (or
+under the folder given by --exp PATH).  Nothing is smoothed
+or truncated except where an axis limit is stated.  Colours, line styles,
+markers, and fonts are those of figstyle.py, as in the main-text figures.
 
     python3 figure_code/plot_appendix_figures.py            # from the bundle
     python3 figure_code/plot_appendix_figures.py --rebuild  # from raw records
+    python3 figure_code/plot_appendix_figures.py --out DIR  # write elsewhere
 
 app_joint_curves.pdf     joint tuning study: validation loss of the run that
                          each method selects on validation loss (CiteSeer,
@@ -34,33 +36,21 @@ import math
 import sys
 from pathlib import Path
 
-import matplotlib
-
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import numpy as np
-from matplotlib.lines import Line2D
+from matplotlib.ticker import FixedLocator, NullLocator
+
+from figstyle import (COLOR, DASH, INK, LW, MARKER, METHODS, MSIZE, MUTED, REF, SHORT, TEXTWIDTH, ZORDER,
+                      curve, decades, finish, floor_band, note, pack, plt, save, top_legend)
 
 HERE = Path(__file__).resolve().parent
-FIG = HERE.parent / "figures"
-FIG.mkdir(exist_ok=True)
+FIG = Path(sys.argv[sys.argv.index("--out") + 1]) if "--out" in sys.argv else HERE.parent / "figures"
 BUNDLE = HERE / "appendix_plot_data.json.gz"
-EXP = HERE.parent / "experiments" / "full_proposal"   # run records written by the campaigns
+EXP = (Path(sys.argv[sys.argv.index("--exp") + 1]) if "--exp" in sys.argv
+       else HERE.parent / "experiments" / "full_proposal")   # run records written by the campaigns
 
-METHODS = {"adamw": "AdamW", "sgdm": "SGD-M", "balance_only": "Balance-only", "quotientopt": "QuotientOpt"}
-COLORS = {"adamw": "#596777", "sgdm": "#d79135", "balance_only": "#4d8cb5", "quotientopt": "#15803d"}
-STYLES = {"adamw": "-", "sgdm": "--", "balance_only": ":", "quotientopt": "-"}
-WIDTH = {"adamw": 1.15, "sgdm": 1.15, "balance_only": 1.3, "quotientopt": 1.8}
-TARGET = "#8a8a8a"
 JOINT_TASKS = ("citeseer_gcn", "sdf_siren", "completion128_r8")
 CORA_LRS = [3e-5, 1e-4, 3e-4, 1e-3, 3e-3, 1e-2]
-
-plt.rcParams.update({
-    "font.family": "STIXGeneral", "mathtext.fontset": "stix", "font.size": 8.5,
-    "axes.spines.top": False, "axes.spines.right": False,
-    "axes.labelsize": 8.5, "xtick.labelsize": 7.5, "ytick.labelsize": 7.5,
-    "axes.titlesize": 8.5, "pdf.fonttype": 42, "ps.fonttype": 42,
-})
+ROW_HEIGHT = 2.0          # inches, one row of panels
 
 
 # --------------------------------------------------------------------------
@@ -174,6 +164,8 @@ def extract(exp: Path) -> dict:
 
 def load_data(rebuild: bool) -> dict:
     if rebuild:
+        if not (EXP / "evidence" / "summary.json").exists():
+            sys.exit(f"--rebuild needs the run records in {EXP}: run the campaigns and collect them first")
         data = extract(EXP)
         with gzip.open(BUNDLE, "wt", encoding="utf-8") as fh:
             json.dump(data, fh, separators=(",", ":"))
@@ -189,36 +181,18 @@ def A(values):
 # --------------------------------------------------------------------------
 # Drawing helpers
 # --------------------------------------------------------------------------
-def save(fig, name: str) -> None:
-    fig.savefig(FIG / f"{name}.pdf", bbox_inches="tight", pad_inches=0.015)
-    fig.savefig(FIG / f"{name}.png", dpi=240, bbox_inches="tight", pad_inches=0.015)
-    plt.close(fig)
+def target_line(ax, a, label=None, x=0.02, ha="left", below=False):
+    """A fine validation target, dotted, with its value written just above (or below) the line."""
+    ax.axhline(a, color=REF, lw=0.6, ls=(0, (1, 2)), zorder=1)
+    if label:
+        ax.text(x, a / 1.35 if below else a * 1.35, label, fontsize=5.9, color=MUTED, ha=ha,
+                va="top" if below else "bottom", transform=ax.get_yaxis_transform(), zorder=2)
 
 
-def style_axis(ax, title: str, xlabel: str, ylabel: str) -> None:
-    ax.set_title(title, loc="left", pad=3)
-    ax.set_xlabel(xlabel, labelpad=1)
-    ax.set_ylabel(ylabel, labelpad=2)
-    ax.grid(alpha=.16, lw=.5)
-    ax.tick_params(length=2.5, pad=1.5)
-
-
-def top_legend(fig, y: float = 1.03) -> None:
-    handles = [Line2D([], [], color=COLORS[m], ls=STYLES[m], lw=WIDTH[m]) for m in METHODS]
-    fig.legend(handles, list(METHODS.values()), ncol=4, frameon=False, loc="upper center",
-               bbox_to_anchor=(.53, y), fontsize=8.5, handlelength=2.4, columnspacing=1.8)
-
-
-def floor_band(ax, lo, hi):
-    """Shade the range below the numerical floor, where differences are not interpreted."""
-    ax.axhspan(lo, hi, color="#eeeeee", lw=0, zorder=0)
-    ax.text(.03, lo * 2.2, "numerical floor", fontsize=6.8, color="#7a7a7a", ha="left", va="bottom",
-            transform=ax.get_yaxis_transform(), zorder=1)
-
-
-def plot_method(ax, method, x, y, **kw):
-    ax.plot(x, y, color=COLORS[method], ls=STYLES[method], lw=WIDTH[method],
-            zorder=4 if method == "quotientopt" else 2, **kw)
+def epoch_axis(ax, T, step=None):
+    ax.set_xlim(0, T)
+    step = step or T // 4
+    ax.set_xticks(list(range(0, T + 1, step)))
 
 
 # --------------------------------------------------------------------------
@@ -228,59 +202,71 @@ def joint_curves(D) -> None:
     panels = [("citeseer_gcn", "(a) CiteSeer / GCN", "Validation CE"),
               ("sdf_siren", "(b) SDF / SIREN", "Validation MSE"),
               ("completion128_r8", "(c) Matrix completion", "Validation MSE")]
-    fig, axes = plt.subplots(1, 3, figsize=(6.95, 1.82))
-    fig.subplots_adjust(left=.062, right=.995, bottom=.235, top=.80, wspace=.30)
+    fig, axes = plt.subplots(1, 3, figsize=(TEXTWIDTH, ROW_HEIGHT))
     for ax, (task, title, ylabel) in zip(axes, panels):
         for m in METHODS:
             c = D["joint_curves"][task][m]
-            plot_method(ax, m, c["epoch"], A(c["value"]))
+            thin = {} if task == "citeseer_gcn" else {"lw": 0.75 * LW[m]}
+            curve(ax, m, c["epoch"], A(c["value"]), n_markers=7, **thin)
         if task != "citeseer_gcn":
             ax.set_yscale("log")
-        ax.set_xlim(0, D["joint_epochs"][task])
-        style_axis(ax, title, "Epoch", ylabel)
-    floor_band(axes[2], 1e-18, 1e-14)
+        epoch_axis(ax, D["joint_epochs"][task])
+        finish(ax, title, "Epoch", ylabel)
+    axes[0].set_yticks([5, 10, 15])
+    decades(axes[1], "y", [-5, -4, -3, -2, -1])
+    floor_band(axes[2], 1e-18, 1e-14, x=0.03, ha="left", y=2.5e-18)
     axes[2].set_ylim(1e-18, 1e-2)
-    axes[2].set_yticks([1e-16, 1e-12, 1e-8, 1e-4])
+    decades(axes[2], "y", [-16, -12, -8, -4])
+    pack(fig, axes, gap_w=0.12, top=0.17)
     top_legend(fig)
-    save(fig, "app_joint_curves")
+    save(fig, FIG / "app_joint_curves")
 
 
 def joint_envelopes(D) -> dict:
-    fig, axes = plt.subplots(1, 3, figsize=(6.95, 1.82))
-    fig.subplots_adjust(left=.062, right=.995, bottom=.235, top=.80, wspace=.30)
+    fig, axes = plt.subplots(1, 3, figsize=(TEXTWIDTH, ROW_HEIGHT))
     hits = {}
     for ax, task, title in ((axes[0], "sdf_siren", "(a) SDF envelope"),
                             (axes[1], "completion128_r8", "(b) Matrix-completion envelope")):
         hits[task] = {}
         for m in METHODS:
-            curve = A(D["envelopes"][task][m])
-            x = np.arange(len(curve))
-            plot_method(ax, m, x[1:], np.maximum(curve, 1e-15)[1:])
-            hits[task][m] = {str(a): _first_hit(list(curve), a) for a in (1e-4, 1e-6)}
-        for a in (1e-4, 1e-6):
-            ax.axhline(a, color=TARGET, lw=.6, ls=(0, (1, 2)), zorder=1)
+            env = A(D["envelopes"][task][m])
+            x = np.arange(len(env))
+            curve(ax, m, x[1:], np.maximum(env, 1e-15)[1:], n_markers=7)
+            hits[task][m] = {str(a): _first_hit(list(env), a) for a in (1e-4, 1e-6)}
         ax.set_yscale("log")
-        ax.set_xlim(0, len(curve) - 1)
-        style_axis(ax, title, "Epoch", "Relative validation MSE")
+        epoch_axis(ax, len(env) - 1)
+        finish(ax, title, "Epoch", "Relative validation MSE")
+    target_line(axes[0], 1e-4, r"$10^{-4}$", x=0.03)
     axes[0].set_ylim(3e-5, 1.5)
+    decades(axes[0], "y", [-4, -3, -2, -1, 0])
+    for a, lab in ((1e-4, r"$10^{-4}$"), (1e-6, r"$10^{-6}$")):
+        target_line(axes[1], a, lab, x=0.6, ha="center", below=True)
     axes[1].set_ylim(5e-16, 3)
-    axes[1].set_yticks([1e-15, 1e-10, 1e-5, 1e0])
-    floor_band(axes[1], 5e-16, 1e-14 / D["completion_initial_mse"])
+    decades(axes[1], "y", [-15, -10, -5, 0])
+    floor_band(axes[1], 5e-16, 1e-14 / D["completion_initial_mse"], x=0.03, ha="left", y=1.2e-15)
+
     ax = axes[2]
     for m in METHODS:
         c = D["completion_detail"][m]
-        ep, val = np.array(c["epoch"]), A(c["value"])
-        plot_method(ax, m, ep, val)
+        ep, val = np.array(c["epoch"], dtype=float), A(c["value"])
+        curve(ax, m, ep, val, n_markers=6)
         if c["hit"] is not None:
             j = int(np.where(ep == c["hit"])[0][0])
-            ax.scatter([c["hit"]], [val[j]], s=16, color=COLORS[m], zorder=6, edgecolor="white", linewidth=.5)
-    ax.axhline(1e-4, color=TARGET, lw=.6, ls=(0, (1, 2)), zorder=1)
+            ax.plot([c["hit"]], [val[j]], ls="none", marker="o", ms=5.2, mfc=COLOR[m], mec=INK, mew=0.7,
+                    zorder=9)
+    target_line(ax, 1e-4)
     ax.set_yscale("log")
-    ax.set_xlim(0, 250)
-    ax.set_ylim(1e-6, 3)
-    style_axis(ax, "(c) Completion, first 250 epochs", "Epoch", "Relative validation MSE")
+    epoch_axis(ax, 250, step=50)
+    ax.set_ylim(1e-6, 4)
+    decades(ax, "y", [-6, -4, -2, 0])
+    finish(ax, "(c) Completion, first 250 epochs", "Epoch", "Relative validation MSE")
+    first = {m: D["completion_detail"][m]["hit"] for m in METHODS}
+    note(ax, "First epoch at $10^{-4}$\n"
+             f"Ours {first['quotientopt']},  Balance {first['balance_only']}\n"
+             f"AdamW {first['adamw']},  SGD-M >2000", 0.97, 0.96, ha="right", va="top", multialignment="left")
+    pack(fig, axes, gap_w=0.12, top=0.17)
     top_legend(fig)
-    save(fig, "app_joint_envelopes")
+    save(fig, FIG / "app_joint_envelopes")
     return hits
 
 
@@ -300,107 +286,105 @@ def initializations() -> None:
     panels = [("cora", "(a) Cora / GCN", "Test CE", False),
               ("sdf", "(b) SDF / SIREN", r"Test MSE ($\times10^{-5}$)", True),
               ("pinn", "(c) Poisson / PINN", r"Test error ($\times10^{-2}$)", False)]
-    fig, axes = plt.subplots(1, 3, figsize=(6.95, 1.72))
-    fig.subplots_adjust(left=.062, right=.995, bottom=.16, top=.80, wspace=.30)
-    markers = ["o", "s", "^"]
+    fig, axes = plt.subplots(1, 3, figsize=(TEXTWIDTH, 1.85))
     for ax, (task, title, ylabel, logy) in zip(axes, panels):
         for i, m in enumerate(METHODS):
             vals = INIT[task][m]
             mean = float(np.mean(vals))
-            ax.plot([i - .26, i + .26], [mean, mean], color=COLORS[m], lw=2.0, zorder=3, solid_capstyle="butt")
-            for k, v in enumerate(vals):
-                ax.scatter(i + (k - 1) * .13, v, marker=markers[k], s=17, zorder=4,
-                           facecolor="white" if m != "quotientopt" else COLORS[m],
-                           edgecolor=COLORS[m], linewidth=.9)
+            ax.plot([i - 0.36, i + 0.36], [mean, mean], color=COLOR[m], lw=1.5, zorder=3,
+                    solid_capstyle="butt")
+            ax.plot([i + (k - 1) * 0.17 for k in range(3)], vals, ls="none", marker=MARKER[m],
+                    ms=MSIZE[m] + 1.6, mfc=COLOR[m], mec="white", mew=0.6, zorder=ZORDER[m] + 2)
         if logy:
             ax.set_yscale("log")
+            ax.yaxis.set_major_locator(FixedLocator([1, 3, 10, 30]))
+            ax.yaxis.set_minor_locator(NullLocator())
+            ax.set_yticklabels(["1", "3", "10", "30"])
+            ax.set_ylim(0.7, 45)
         ax.set_xticks(range(4))
-        ax.set_xticklabels(["AdamW", "SGD-M", "Balance", "Ours"], fontsize=7.5)
-        ax.set_xlim(-.6, 3.6)
-        ax.set_title(title, loc="left", pad=3)
-        ax.set_ylabel(ylabel, labelpad=2)
-        ax.grid(axis="y", alpha=.16, lw=.5)
-        ax.tick_params(length=2.5, pad=1.5)
-    handles = [Line2D([], [], color="#555555", marker=mk, ls="none", mfc="white", mec="#555555", ms=4.2)
-               for mk in markers] + [Line2D([], [], color="#555555", lw=2.0)]
-    fig.legend(handles, ["Initialization 1", "Initialization 2", "Initialization 3", "Mean"], ncol=4,
-               frameon=False, loc="upper center", bbox_to_anchor=(.53, 1.03), fontsize=8.5,
-               handlelength=1.6, columnspacing=1.8)
-    save(fig, "app_initializations")
+        ax.set_xticklabels([SHORT[m] for m in METHODS])
+        ax.set_xlim(-0.6, 3.6)
+        ax.grid(axis="x", visible=False)
+        ax.tick_params(axis="x", length=0)
+        finish(ax, title, None, ylabel)
+    pack(fig, axes, gap_w=0.12, top=0.0)
+    save(fig, FIG / "app_initializations")
 
 
 def gauge_worst(D) -> dict:
-    fig, axes = plt.subplots(1, 2, figsize=(6.95, 1.82))
-    fig.subplots_adjust(left=.062, right=.995, bottom=.235, top=.80, wspace=.22)
+    fig, axes = plt.subplots(1, 2, figsize=(TEXTWIDTH, ROW_HEIGHT))
     peaks = {}
     for m in METHODS:
         g = D["gauge"][m]
-        plot_method(axes[1], m, range(1, 1001), A(g["energy"]))
+        x = np.arange(1, 1001, dtype=float)
+        curve(axes[1], m, x, A(g["energy"]), n_markers=7)
         if g["worst"] is None:          # SGD-M diverges under five gauges
             peaks[m] = None
             continue
         worst = A(g["worst"])
         peaks[m] = float(np.nanmax(worst))
-        plot_method(axes[0], m, range(1, 1001), worst)
+        curve(axes[0], m, x, worst, n_markers=7)
     for ax in axes:
         ax.set_yscale("log")
-        ax.set_xlim(0, 1000)
-        ax.set_xticks([0, 250, 500, 750, 1000])
-    axes[0].set_yticks([1, 10, 100, 1000])
+        epoch_axis(ax, 1000, step=250)
+    axes[0].yaxis.set_major_locator(FixedLocator([1, 10, 100, 1000]))
+    axes[0].yaxis.set_minor_locator(NullLocator())
     axes[0].set_yticklabels(["1", "10", "$10^{2}$", "$10^{3}$"])
     axes[1].set_ylim(3e-16, 3)
-    axes[1].set_yticks([1e-15, 1e-11, 1e-7, 1e-3])
-    style_axis(axes[0], "(a) Worst training loss over the gauges", "Update", "Training loss")
-    style_axis(axes[1], "(b) Vertical energy of the update", "Update", r"Mean $\vartheta$ over gauges")
+    decades(axes[1], "y", [-15, -11, -7, -3])
+    finish(axes[0], "(a) Worst training loss over the gauges", "Update", "Training loss")
+    finish(axes[1], "(b) Vertical energy of the update", "Update", r"Mean $\vartheta$ over gauges")
+    pack(fig, axes, gap_w=0.16, top=0.17)
     top_legend(fig)
-    save(fig, "app_gauge_worst")
+    save(fig, FIG / "app_gauge_worst")
     return peaks
 
 
 def cora_selected(D) -> dict:
-    fig, axes = plt.subplots(1, 2, figsize=(6.95, 1.82))
-    fig.subplots_adjust(left=.062, right=.995, bottom=.235, top=.80, wspace=.22)
+    fig, axes = plt.subplots(1, 2, figsize=(TEXTWIDTH, ROW_HEIGHT))
     final = {}
+    x = np.arange(1, 1001, dtype=float)
     for m in METHODS:
         c = D["cora_selected"][m]
-        plot_method(axes[0], m, range(1, 1001), A(c["validation"]))
-        plot_method(axes[1], m, range(1, 1001), A(c["train"]))
+        curve(axes[0], m, x, A(c["validation"]), n_markers=7)
+        curve(axes[1], m, x, A(c["train"]), n_markers=7)
         final[m] = (c["validation"][-1], c["train"][-1])
     axes[1].set_yscale("log")
+    decades(axes[1], "y", [-7, -5, -3, -1])
     for ax in axes:
-        ax.set_xlim(0, 1000)
-        ax.set_xticks([0, 250, 500, 750, 1000])
-    style_axis(axes[0], "(a) Validation cross-entropy", "Epoch", "Validation CE")
-    style_axis(axes[1], "(b) Training cross-entropy", "Epoch", "Training CE")
+        epoch_axis(ax, 1000, step=250)
+    finish(axes[0], "(a) Validation cross-entropy", "Epoch", "Validation CE")
+    finish(axes[1], "(b) Training cross-entropy", "Epoch", "Training CE")
+    pack(fig, axes, gap_w=0.16, top=0.17)
     top_legend(fig)
-    save(fig, "app_cora_selected")
+    save(fig, FIG / "app_cora_selected")
     return final
 
 
 def cora_all_lr(D) -> None:
     lab = {3e-5: r"$3\cdot10^{-5}$", 1e-4: r"$10^{-4}$", 3e-4: r"$3\cdot10^{-4}$",
            1e-3: r"$10^{-3}$", 3e-3: r"$3\cdot10^{-3}$", 1e-2: r"$10^{-2}$"}
-    fig, axes = plt.subplots(2, 3, figsize=(6.95, 2.72), sharex=True, sharey=True)
-    fig.subplots_adjust(left=.062, right=.995, bottom=.13, top=.875, wspace=.10, hspace=.40)
+    fig, axes = plt.subplots(2, 3, figsize=(TEXTWIDTH, 3.35), sharex=True, sharey=True)
     for k, (ax, lr) in enumerate(zip(axes.flat, CORA_LRS)):
         for m in METHODS:
             y = A(D["cora_all_lr"][m][f"{lr:g}"])
-            plot_method(ax, m, range(1, len(y) + 1), y)
+            curve(ax, m, np.arange(1, len(y) + 1, dtype=float), y, n_markers=7)
         ax.set_xlim(0, 1000)
         ax.set_ylim(0, 8.4)
-        ax.set_xticks([0, 500, 1000])
-        ax.set_title(f"({'abcdef'[k]}) learning rate " + lab[lr], loc="left", pad=3)
-        ax.grid(alpha=.16, lw=.5)
-        ax.tick_params(length=2.5, pad=1.5)
+        ax.set_xticks([0, 250, 500, 750, 1000])
+        ax.set_yticks([0, 2, 4, 6, 8])
+        ax.set_title(f"({'abcdef'[k]}) learning rate " + lab[lr])
         if k % 3 == 0:
-            ax.set_ylabel("Validation CE", labelpad=2)
+            ax.set_ylabel("Validation CE")
         if k >= 3:
-            ax.set_xlabel("Epoch", labelpad=1)
-    top_legend(fig, y=1.01)
-    save(fig, "cora_all_lr_loss")
+            ax.set_xlabel("Epoch")
+    pack(fig, axes, gap_w=0.24, gap_h=0.1, top=0.17)
+    top_legend(fig)
+    save(fig, FIG / "cora_all_lr_loss")
 
 
 if __name__ == "__main__":
+    FIG.mkdir(parents=True, exist_ok=True)
     data = load_data(rebuild="--rebuild" in sys.argv)
     joint_curves(data)
     hits = joint_envelopes(data)

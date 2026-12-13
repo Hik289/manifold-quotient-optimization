@@ -1,94 +1,99 @@
-"""Figures for the ICML two-column layout.
+"""Main-text figures for the ICML two-column layout, in the shared style of figstyle.py.
 
-core_losses_row.pdf   -- the five loss trajectories of the main comparison
+core_losses_row.pdf   -- Figure 2: the loss trajectories of the main comparison
                          (Cora, CiteSeer, SDF, Poisson PINN, matrix completion,
-                         the column order of Table 1), drawn as one full-width
-                         row from the bundled trajectories in main_plot_data.json.gz.
-gauge_invariance.pdf  -- the twelve-gauge sensing control.  Every plotted value
-                         is copied from the per-gauge table
-                         (tab:fresh-gauge-cases in main.tex) and from the
-                         vertical-energy column of tab:fresh-gauge in main.tex.
+                         the column order of Table 2), drawn from the bundled
+                         trajectories in main_plot_data.json.gz.  Lines are the
+                         mean over the three initializations of Cora, the SDF,
+                         and the PINN, and bands their range; on the SDF and the
+                         PINN, where the validation loss jumps from epoch to
+                         epoch, every run is first smoothed by a centred
+                         41-epoch running median.  Nothing else is smoothed.
+gauge_invariance.pdf  -- Figure 3: the twelve-gauge sensing control.  Every plotted
+                         value is copied from the two gauge-control tables in
+                         Appendix P of the paper: the per-gauge disagreements and
+                         the vertical-energy column of the summary.
+
+Both figures are drawn at the width and aspect ratio they have in the paper.
+
+    python3 figure_code/plot_icml_figures.py              # writes to figures/
+    python3 figure_code/plot_icml_figures.py --out DIR    # writes elsewhere
 """
 
 from __future__ import annotations
 
 import gzip
 import json
+import sys
 from pathlib import Path
 
-import matplotlib
-
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt
 import numpy as np
+from matplotlib.ticker import FixedLocator, NullLocator
+
+from figstyle import (COLOR, METHODS, REF, MUTED, SHORT, TEXTWIDTH, INK, band, curve, decades,
+                      diverged_handle, finish, pack, plt, running_median, save, sci, top_legend)
 
 ROOT = Path(__file__).resolve().parent.parent
-FIG = ROOT / "figures"
-FIG.mkdir(exist_ok=True)
-METHODS = {"adamw": "AdamW", "sgdm": "SGD-M", "balance_only": "Balance-only", "quotientopt": "QuotientOpt"}
-COLORS = {"adamw": "#596777", "sgdm": "#d79135", "balance_only": "#4d8cb5", "quotientopt": "#15803d"}
-STYLES = {"adamw": "-", "sgdm": "--", "balance_only": ":", "quotientopt": "-"}
-WIDTH = {"adamw": 1.15, "sgdm": 1.15, "balance_only": 1.3, "quotientopt": 1.8}
-
-plt.rcParams.update({
-    "font.family": "STIXGeneral", "mathtext.fontset": "stix", "font.size": 8.5,
-    "axes.spines.top": False, "axes.spines.right": False,
-    "axes.labelsize": 8.5, "xtick.labelsize": 7.5, "ytick.labelsize": 7.5,
-    "axes.titlesize": 8.5, "pdf.fonttype": 42, "ps.fonttype": 42,
-})
+OUT = Path(sys.argv[sys.argv.index("--out") + 1]) if "--out" in sys.argv else ROOT / "figures"
+CORE_ASPECT = 4.084381313085365      # width / height of Figure 2 on the page
+GAUGE_ASPECT = 3.902853828895144     # width / height of Figure 3 on the page
+SMOOTH = 41                          # running-median window (epochs) on the SDF and the PINN
 
 
-def save(fig, name: str) -> None:
-    fig.savefig(FIG / f"{name}.pdf", bbox_inches="tight", pad_inches=0.015)
-    fig.savefig(FIG / f"{name}.png", dpi=240, bbox_inches="tight", pad_inches=0.015)
-    plt.close(fig)
-
-
+# ----------------------------------------------------------------------------
+# Figure 2: training curves of the runs in Table 2
+# ----------------------------------------------------------------------------
 def core_row(data: dict) -> None:
-    """Five panels in the column order of Table 1: Cora, CiteSeer, SDF, PINN, matrix completion."""
-    fig, axes = plt.subplots(1, 5, figsize=(6.95, 1.80))
-    fig.subplots_adjust(left=.052, right=.997, bottom=.235, top=.80, wspace=.43)
+    panels = ("cora", "citeseer", "sdf", "pinn", "matrix")
     titles = {"cora": "(a) Cora / GCN", "citeseer": "(b) CiteSeer / GCN", "sdf": "(c) SDF / SIREN",
               "pinn": "(d) Poisson / PINN", "matrix": "(e) Matrix completion"}
-    
     ylabels = {"cora": "Validation CE", "citeseer": "Validation CE", "sdf": "Validation MSE",
                "pinn": "Validation MSE", "matrix": "Training MSE"}
-    for ax, panel in zip(axes, ("cora", "citeseer", "sdf", "pinn", "matrix")):
-        for method, label in METHODS.items():
+    fig, axes = plt.subplots(1, 5, figsize=(TEXTWIDTH, TEXTWIDTH / CORE_ASPECT))
+    for ax, panel in zip(axes, panels):
+        log_x = panel == "matrix"
+        for m in METHODS:
             if panel == "pinn":
-                records = [r for r in data["poisson"] if r["method"] == method]
+                records = [r for r in data["poisson"] if r["method"] == m]
             else:
-                records = [r for r in data["core"] if r["panel"] == panel and r["method"] == method]
+                records = [r for r in data["core"] if r["panel"] == panel and r["method"] == m]
             assert len(records) == (3 if panel in ("cora", "sdf", "pinn") else 1)
-            if len(records) == 3:
-                for r in records:
-                    ax.plot(r["epoch"], r["loss"], color=COLORS[method], alpha=.22, lw=.45)
-                y = np.mean([r["loss"] for r in records], axis=0)
-                x = records[0]["epoch"]
-            else:
-                x, y = records[0]["epoch"], records[0]["loss"]
-            ax.plot(x, y, color=COLORS[method], ls=STYLES[method], lw=WIDTH[method], label=label,
-                    zorder=4 if method == "quotientopt" else 2)
-        ax.set_title(titles[panel], loc="left", pad=3)
-        ax.set_ylabel(ylabels[panel], labelpad=1.5)
-        ax.set_xlabel("Epoch", labelpad=1)
+            x = np.asarray(records[0]["epoch"], dtype=float)
+            runs = np.array([r["loss"] for r in records], dtype=float)
+            assert all(r["epoch"] == records[0]["epoch"] for r in records)
+            if panel in ("sdf", "pinn"):
+                runs = np.array([running_median(y, SMOOTH) for y in runs])
+            if len(runs) == 3:
+                band(ax, m, x, runs.min(0), runs.max(0))
+            curve(ax, m, x, runs.mean(0), n_markers=6, log_x=log_x)
+        finish(ax, titles[panel], "Epoch", ylabels[panel])
         if panel in ("sdf", "pinn", "matrix"):
             ax.set_yscale("log")
+        if panel == "sdf":
+            decades(ax, "y", [-5, -4, -3, -2, -1])
         if panel == "pinn":
             ax.set_ylim(1.0e-4, 1.2e-2)
-            ax.set_yticks([1e-4, 1e-3, 1e-2])
+            decades(ax, "y", [-4, -3, -2])
         if panel == "matrix":
             ax.set_xscale("log")
-        ax.grid(alpha=.16, lw=.5)
-        ax.tick_params(length=2.5, pad=1.5)
-    handles, labels = axes[0].get_legend_handles_labels()
-    fig.legend(handles, labels, ncol=4, frameon=False, loc="upper center",
-               bbox_to_anchor=(.53, 1.03), fontsize=8.5, handlelength=2.4, columnspacing=1.8)
-    save(fig, "core_losses_row")
+            ax.set_xlim(0.8, 2600)
+            decades(ax, "x", [0, 1, 2, 3])
+            ax.set_ylim(2e-15, 5)
+            decades(ax, "y", [-14, -10, -6, -2])
+        else:
+            ax.set_xlim(-0.03 * x[-1], 1.03 * x[-1])
+            ax.set_xticks([0, x[-1] / 2, x[-1]])
+            ax.set_xticklabels([0, int(x[-1] / 2), int(x[-1])])
+    pack(fig, axes, gap_w=0.075, top=0.165)
+    top_legend(fig)
+    save(fig, OUT / "core_losses_row")
 
 
+# ----------------------------------------------------------------------------
+# Figure 3: the twelve-gauge sensing control
+# ----------------------------------------------------------------------------
 # Final product disagreement Delta_T for every prescribed gauge
-# (tab:fresh-gauge-cases in main.tex).  None marks a recorded divergence.
+# (per-gauge table in Appendix P of the paper).  None marks a recorded divergence.
 SCALAR_Q = [1e-3, 1e-2, 1e-1, 1e1, 1e2, 1e3]          # q = 1 is the identity gauge
 SCALAR = {
     "adamw":        [1.07, 9.30e-1, 2.68e-1, 4.47e-2, 2.99e-1, 8.86e-1],
@@ -103,74 +108,88 @@ DENSE = {
     "balance_only": [1.79e-5, 1.46e-5, 2.47e-5, 2.44e-5, 5.40e-5],
     "quotientopt":  [2.14e-5, 1.55e-5, 2.40e-5, 2.88e-5, 5.20e-5],
 }
-# Mean update-direction vertical energy (tab:fresh-gauge in main.tex).
+# Mean update-direction vertical energy (gauge-control summary in Appendix P of the paper).
 RHO = {"adamw": 1.35e-1, "sgdm": 5.65e-5, "balance_only": 1.91e-6, "quotientopt": 1.20e-14}
-FAIL_Y = 8.0
+CEIL = 20.0          # where a diverged run is drawn (the "div." row)
+BALANCED = 1e-4      # both balanced methods stay below this disagreement (Section 5.2)
 
 
-def gauge_panel(ax, xs, table, xlabel, title, fail_x, identity=False):
-    for method, label in METHODS.items():
-        vals = table[method]
+def gauge_panel(ax, xs, table, xlabel, title, ylabel=None, identity=False):
+    from figstyle import DASH, LW, MARKER, MSIZE, ZORDER, LABEL
+    for m in METHODS:
+        vals = table[m]
         x_ok = [x for x, v in zip(xs, vals) if v is not None]
         y_ok = [v for v in vals if v is not None]
-        ax.plot(x_ok, y_ok, color=COLORS[method], ls=STYLES[method], lw=WIDTH[method],
-                marker="o", ms=3.2 if method != "quotientopt" else 3.6,
-                mfc="white" if method == "quotientopt" else COLORS[method], mew=.9,
-                label=label, zorder=4 if method == "quotientopt" else 2)
+        ax.plot(x_ok, y_ok, color=COLOR[m], ls=DASH[m], lw=LW[m], marker=MARKER[m], ms=MSIZE[m] + 0.7,
+                mfc=COLOR[m], mec="white", mew=0.5, zorder=ZORDER[m], label=LABEL[m])
         x_fail = [x for x, v in zip(xs, vals) if v is None]
         if x_fail:
-            ax.scatter(x_fail, [FAIL_Y] * len(x_fail), marker="x", s=22, lw=1.1,
-                       color=COLORS[method], zorder=5)
-    ax.axhline(FAIL_Y, color="#999999", lw=.5, ls=(0, (1, 2)), zorder=1)
-    ax.text(fail_x, FAIL_Y * 1.55, "SGD-M diverged", fontsize=6.8, color=COLORS["sgdm"],
-            va="bottom", ha="center", bbox=dict(facecolor="white", edgecolor="none", pad=.6))
+            ax.plot(x_fail, [CEIL] * len(x_fail), ls="none", marker="x", ms=4.4, mew=1.1,
+                    color=COLOR[m], zorder=8)
+    ax.axhline(CEIL, color=REF, lw=0.6, ls=(0, (1, 2)), zorder=1)
+    ax.axhspan(1e-9, BALANCED, color=COLOR["quotientopt"], alpha=0.07, lw=0, zorder=0)
+    ax.text(0.975, 6.5e-8, r"$\Delta_T<10^{-4}$", fontsize=6.0, color=MUTED, ha="right", va="bottom",
+            transform=ax.get_yaxis_transform())
     if identity:
-        ax.axvline(1.0, color="#999999", lw=.6, ls=(0, (2, 2)), zorder=1)
-        ax.text(1.0, 1.2e-3, "identity", fontsize=6.8, color="#666666", va="center", ha="center",
-                bbox=dict(facecolor="white", edgecolor="none", pad=.6))
+        ax.axvline(1.0, color=REF, lw=0.6, ls=(0, (3, 2)), zorder=1)
+        ax.text(1.0, 2.2e-3, "identity", fontsize=5.9, color=MUTED, ha="center", va="center", rotation=90,
+                bbox=dict(fc="white", ec="none", pad=0.4))
     ax.set_xscale("log")
     ax.set_yscale("log")
-    ax.set_ylim(4e-8, 90)
-    ax.set_yticks([1e-7, 1e-5, 1e-3, 1e-1, 1e1])
-    ax.set_xlabel(xlabel, labelpad=1)
-    ax.set_ylabel(r"Product disagreement $\Delta_T$", labelpad=2)
-    ax.set_title(title, loc="left", pad=3)
-    ax.grid(alpha=.16, lw=.5)
-    ax.tick_params(length=2.5, pad=1.5)
+    ax.set_ylim(4e-8, 60)
+    ax.yaxis.set_major_locator(FixedLocator([1e-7, 1e-5, 1e-3, 1e-1, CEIL]))
+    ax.yaxis.set_minor_locator(NullLocator())
+    ax.set_yticklabels([r"$10^{-7}$", r"$10^{-5}$", r"$10^{-3}$", r"$10^{-1}$", "div."])
+    finish(ax, title, xlabel, ylabel)
 
 
 def gauge_figure() -> None:
-    fig, axes = plt.subplots(1, 3, figsize=(6.95, 1.86),
-                             gridspec_kw={"width_ratios": [1.12, 1.0, 0.92]})
-    fig.subplots_adjust(left=.062, right=.995, bottom=.215, top=.80, wspace=.40)
-    gauge_panel(axes[0], SCALAR_Q, SCALAR, r"Scalar gauge $Q=qI$:  $q$", "(a) Scalar gauges", 12.0, identity=True)
-    gauge_panel(axes[1], DENSE_K, DENSE, r"Dense gauge:  $\kappa(Q)$", "(b) Dense gauges", 40.0)
+    fig, axes = plt.subplots(1, 3, figsize=(TEXTWIDTH, TEXTWIDTH / GAUGE_ASPECT))
+    gauge_panel(axes[0], SCALAR_Q, SCALAR, r"Scalar gauge $Q=qI$:  $q$", "(a) Scalar gauges",
+                ylabel=r"Product disagreement $\Delta_T$", identity=True)
+    decades(axes[0], "x", [-3, -2, -1, 0, 1, 2, 3])
+    axes[0].set_xticklabels([r"$10^{-3}$", "", r"$10^{-1}$", r"$1$", r"$10^{1}$", "", r"$10^{3}$"])
+    axes[0].set_xlim(4e-4, 2.5e3)
+    gauge_panel(axes[1], DENSE_K, DENSE, r"Dense gauge:  $\kappa(Q)$", "(b) Dense gauges")
+    decades(axes[1], "x", [0, 1, 2, 3, 4])
+    axes[1].set_xticklabels([r"$1$", r"$10$", r"$10^{2}$", r"$10^{3}$", r"$10^{4}$"])
+    axes[1].set_xlim(0.45, 2.2e4)
+    axes[1].tick_params(labelleft=False)
+
     ax = axes[2]
-    names = list(METHODS)
-    vals = [RHO[m] for m in names]
-    bars = ax.bar(range(4), vals, color=[COLORS[m] for m in names], width=.62, zorder=3)
-    bars[3].set_hatch("")
-    ax.set_yscale("log")
-    ax.set_ylim(1e-16, 60)
-    ax.set_yticks([1e-15, 1e-11, 1e-7, 1e-3])
-    ax.set_xticks(range(4))
-    ax.set_xticklabels(["AdamW", "SGD-M", "Balance", "Ours"], fontsize=7.5)
+    vals = [RHO[m] for m in METHODS]
+    bottom = 1e-17
+    ax.bar(range(4), [v - bottom for v in vals], bottom=bottom, width=0.6, zorder=3,
+           color=[COLOR[m] for m in METHODS], edgecolor="white", linewidth=0.6)
     for i, v in enumerate(vals):
-        mant, expo = f"{v:.2e}".split("e")
-        ax.text(i, v * 2.6, rf"${mant}{{\times}}10^{{{int(expo)}}}$", ha="center", va="bottom", fontsize=6.6)
-    ax.set_ylabel(r"Vertical energy $\bar\vartheta_{\mathrm{upd}}$", labelpad=2)
-    ax.set_title("(c) Vertical update energy", loc="left", pad=3)
-    ax.grid(axis="y", alpha=.16, lw=.5, zorder=0)
-    ax.tick_params(length=2.5, pad=1.5)
-    handles, labels = axes[0].get_legend_handles_labels()
-    fig.legend(handles, labels, ncol=4, frameon=False, loc="upper center",
-               bbox_to_anchor=(.53, 1.03), fontsize=8.5, handlelength=2.4, columnspacing=1.8)
-    save(fig, "gauge_invariance")
+        ax.text(i, v * 2.2, sci(v), ha="center", va="bottom", fontsize=5.8, color=INK, zorder=4)
+    # the projection lowers the vertical energy of balance-only by eight orders of magnitude
+    hi, lo = RHO["balance_only"], RHO["quotientopt"] * 500   # the arrow stops above the value label
+    ax.plot([2.3, 3.3], [hi, hi], color=INK, lw=0.45, ls=(0, (1, 1.3)), zorder=5)
+    ax.annotate("", xy=(3.0, lo), xytext=(3.0, hi),
+                arrowprops=dict(arrowstyle="-|>", color=INK, lw=0.6, mutation_scale=5, shrinkA=0, shrinkB=0),
+                zorder=5)
+    ax.text(3.09, np.sqrt(hi * lo), r"$\times10^{-8}$", rotation=90, ha="left", va="center",
+            fontsize=5.9, color=INK, zorder=5)
+    ax.set_yscale("log")
+    ax.set_ylim(bottom, 3e2)
+    decades(ax, "y", [-15, -11, -7, -3, 1])
+    ax.set_xticks(range(4))
+    ax.set_xticklabels([SHORT[m] for m in METHODS])
+    ax.set_xlim(-0.55, 3.55)
+    ax.grid(axis="x", visible=False)
+    ax.tick_params(axis="x", length=0)
+    finish(ax, "(c) Vertical update energy", None, r"Vertical energy $\bar\vartheta_{\mathrm{upd}}$")
+
+    pack(fig, axes, gap_w=0.11, top=0.165, widths=[1.12, 1.0, 1.0])
+    top_legend(fig, extra=[(diverged_handle(), "SGD-M diverged")], columnspacing=1.4)
+    save(fig, OUT / "gauge_invariance")
 
 
 if __name__ == "__main__":
+    OUT.mkdir(parents=True, exist_ok=True)
     with gzip.open(Path(__file__).with_name("main_plot_data.json.gz"), "rt", encoding="utf-8") as fh:
         payload = json.load(fh)
     core_row(payload)
     gauge_figure()
-    print("wrote core_losses_row.pdf and gauge_invariance.pdf to", FIG)
+    print("wrote core_losses_row.pdf and gauge_invariance.pdf to", OUT)
